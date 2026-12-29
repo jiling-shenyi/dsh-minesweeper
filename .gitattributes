@@ -3,4 +3,4 @@
 *.tgz binary
 *.zip binary
 /dist/*.js linguist-generated=true
-/release/ export-ignore
+/release export-ignore

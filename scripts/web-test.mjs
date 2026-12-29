@@ -108,12 +108,20 @@ async function exercise(step, url) {
   page.setDefaultTimeout(16000)
   const errors = [],
     calls = []
+  const hostIcon = new URL('/favicon.svg', url).href
+  let retryHostIcon = false
   let dashboard
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => {
     if (m.type() !== 'error') return
     const resource = m.location().url.split('?')[0]
     const message = m.text().split('?')[0].slice(0, 180)
+    if (message.includes('ERR_NETWORK_CHANGED') && resource === hostIcon) {
+      // Only the shell's favicon can take this path. Verify it again before leaving the stage.
+      retryHostIcon = true
+      console.warn('Host network change', resource)
+      return
+    }
     if (message.includes('ERR_NETWORK_CHANGED') && resource.includes('/api/')) {
       console.warn('Host network change', resource)
       return
@@ -194,7 +202,9 @@ async function exercise(step, url) {
       page.keyboard.press('Escape'),
     )
     await page.getByText('新会话', { exact: true }).first().waitFor()
-    await page.addLocatorHandler(page.getByText('预览版说明', { exact: true }), () => click('继续'))
+    await page.addLocatorHandler(page.getByText('预览版说明', { exact: true }), () =>
+      page.getByRole('button', { name: '继续', exact: true }).last().click(),
+    )
     // On a fresh profile, onboarding can select a new conversation after the sidebar appears.
     await delay(6500)
     const entry = page.getByText('扫雷', { exact: true })
@@ -204,10 +214,19 @@ async function exercise(step, url) {
       assert.equal(await l('.dms').count(), 0)
       console.log('removed, chat shell still works')
     } else {
-      await entry.first().click()
-      await delay(900)
-      if (!(await l('.dms').count())) await entry.first().click()
-      await wait('.ms-play')
+      // Onboarding can take focus after the panel mounts. Wait for the handlers above
+      // to finish, then reselect only if the shell actually returned to chat.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await entry.first().click({ trial: true, timeout: 30000 })
+        if (!(await l('.dms').count())) await entry.first().click()
+        try {
+          await wait('.ms-play')
+          break
+        } catch (error) {
+          if (error.name !== 'TimeoutError' || (await l('.dms').count()) || attempt === 2) throw error
+          console.log('Shell returned to chat during onboarding, reopening sidebar panel')
+        }
+      }
       assert.equal(await l('.ms-brand').count(), 1)
       console.log('tools', dashboard?.tools, 'history', dashboard?.rows.length, 'pending', dashboard?.pending)
       assert.equal(dashboard?.tools, true)
@@ -300,6 +319,11 @@ async function exercise(step, url) {
       await l('.dms').waitFor({ state: 'detached' })
       await page.getByText('新会话', { exact: true }).first().waitFor()
       console.log('chat OK')
+    }
+    if (retryHostIcon) {
+      const icon = await page.request.get(hostIcon)
+      assert.ok(icon.ok() && (await icon.text()).includes('<svg'), 'Host favicon did not recover')
+      console.log('Host favicon verified after network change')
     }
     console.log('RPC', calls.join(','), 'browser errors', errors)
     assert.equal(errors.length, 0)
