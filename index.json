@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "title": {
+    "en": "Minesweeper by jiling-shenyi",
+    "zh": "扫雷与复盘 · jiling-shenyi"
+  },
+  "description": {
+    "en": "An independent community plugin for DeepSeek Harness",
+    "zh": "由 jiling-shenyi 独立维护的非官方 DeepSeek Harness 插件"
+  },
+  "plugins": [
+    {
+      "name": "dsh-minesweeper",
+      "title": {
+        "en": "Minesweeper & Replay",
+        "zh": "扫雷与复盘"
+      },
+      "description": {
+        "en": "Play Minesweeper, replay key moves, practice positions and ask DeepSeek for explanations.",
+        "zh": "三种难度，逐步复盘、局面重练、成长曲线，可选 DeepSeek 解说。"
+      },
+      "author": "jiling-shenyi",
+      "homepage": "https://github.com/jiling-shenyi/dsh-minesweeper#readme",
+      "repository": {
+        "url": "https://github.com/jiling-shenyi/dsh-minesweeper"
+      },
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii00IC00IDMyIDMyIj48cmVjdCB4PSItNCIgeT0iLTQiIHdpZHRoPSIzMiIgaGVpZ2h0PSIzMiIgcng9IjgiIGZpbGw9IiMwODdlNzIiLz48cGF0aCBkPSJNMTIgMnYzbTAgMTR2M00yIDEyaDNtMTQgMGgzTTUgNWwyIDJtMTAgMTAgMiAyTTUgMTlsMi0yTTE3IDdsMi0yTTEyIDVhNyA3IDAgMSAxIDAgMTQgNyA3IDAgMCAxIDAtMTRNOSAxMWEzIDMgMCAwIDEgMy0zIiBzdHJva2U9IndoaXRlIiBmaWxsPSJub25lIiBzdHJva2Utd2lkdGg9IjEuOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9zdmc+",
+      "metadata": {
+        "keywords": [
+          "dsh-plugin",
+          "deepseek-harness",
+          "minesweeper",
+          "扫雷"
+        ]
+      },
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishTimestamp": 1798565048,
+          "engines": {
+            "dsh": ">=0.4.0-rc.1 <0.4.0"
+          },
+          "source": {
+            "type": "git",
+            "url": "https://github.com/jiling-shenyi/dsh-minesweeper",
+            "commit": "7a76644882d4c11b43544f3bb633406b7b293dd7"
+          }
+        }
+      ]
+    }
+  ]
+}
