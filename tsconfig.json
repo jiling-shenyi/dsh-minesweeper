@@ -1,0 +1,10 @@
+{
+  "compilerOptions": {
+    "target": "ES2023", "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext", "moduleResolution": "Bundler",
+    "strict": true, "skipLibCheck": true, "noEmit": true, "jsx": "react",
+    "allowImportingTsExtensions": true, "verbatimModuleSyntax": true,
+    "types": ["node", "react"]
+  },
+  "include": ["src", "tests"]
+}

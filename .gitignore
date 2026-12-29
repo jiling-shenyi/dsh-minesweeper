@@ -1,0 +1,14 @@
+node_modules/
+/dist/*
+!/dist/index.js
+!/dist/client.js
+/release/*
+!/release/dsh-minesweeper-*.tgz
+!/release/dsh-minesweeper-*.tgz.sha256
+*.log
+.env*
+.DS_Store
+coverage/
+playwright-report/
+test-results/
+.dsh/

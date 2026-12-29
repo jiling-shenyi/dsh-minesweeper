@@ -1,0 +1,72 @@
+{
+  "name": "dsh-minesweeper",
+  "version": "0.1.0",
+  "description": "DeepSeek Harness 扫雷 · 可验证的逐步复盘、练习与成长记录",
+  "author": "jiling-shenyi",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jiling-shenyi/dsh-minesweeper.git"
+  },
+  "homepage": "https://github.com/jiling-shenyi/dsh-minesweeper#readme",
+  "bugs": {
+    "url": "https://github.com/jiling-shenyi/dsh-minesweeper/issues"
+  },
+  "keywords": ["dsh-plugin", "deepseek-harness", "minesweeper", "扫雷"],
+  "type": "module",
+  "license": "MIT",
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": ">=0.4.0-rc.1 <0.4.0"
+  },
+  "main": "./dist/index.js",
+  "exports": {
+    ".": "./dist/index.js",
+    "./client": "./dist/client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/*.js",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "external": [],
+      "inject": [
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts",
+    "build": "node scripts/build.mjs",
+    "prepack": "pnpm run build",
+    "verify": "pnpm run typecheck && pnpm test && pnpm run build",
+    "test:web": "node scripts/web-test.mjs",
+    "format": "prettier --write src tests scripts"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "~4.3.0",
+    "@deepseek-ai/dsh-client-connection": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-llm": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-tools": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-typert-protocol": "0.4.0-rc.2",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "esbuild": "^0.27.0",
+    "playwright-core": "1.66.1",
+    "prettier": "3.7.4",
+    "typescript": "~5.9.3"
+  }
+}

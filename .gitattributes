@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.png binary
+*.tgz binary
+*.zip binary
+/dist/*.js linguist-generated=true
+/release/ export-ignore
