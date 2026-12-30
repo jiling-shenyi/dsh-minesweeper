@@ -17,7 +17,7 @@
       },
       "description": {
         "en": "Play Minesweeper, replay key moves, practice positions and ask DeepSeek for explanations.",
-        "zh": "三种难度，逐步复盘、局面重练、成长曲线，可选 DeepSeek 解说。"
+        "zh": "回看冒险成功、长考和踩雷，支持局面重练、成长曲线与 DeepSeek 解说。"
       },
       "author": "jiling-shenyi",
       "homepage": "https://github.com/jiling-shenyi/dsh-minesweeper#readme",
@@ -34,6 +34,18 @@
         ]
       },
       "versions": [
+        {
+          "version": "0.2.0",
+          "publishTimestamp": 1798626016,
+          "engines": {
+            "dsh": ">=0.4.0-rc.1 <0.4.0"
+          },
+          "source": {
+            "type": "git",
+            "url": "https://github.com/jiling-shenyi/dsh-minesweeper",
+            "commit": "c0086ab9feccc49764aa27fc8177fd8c644dd52c"
+          }
+        },
         {
           "version": "0.1.0",
           "publishTimestamp": 1798565048,
