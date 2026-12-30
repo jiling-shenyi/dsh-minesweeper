@@ -9,7 +9,8 @@ export const POLICY = {
   format: 1,
   rules: 1,
   scoring: 1,
-  review: 1,
+  review: 2,
+  thinking: { minMs: 5000, medianMultiple: 3, minSamples: 5 },
   recentGames: 20,
   impact: { outcome: 100, risk: 60, efficiency: 30 },
   importance: { weight: 0.7, perGame: 10, bonusCap: 30 },
@@ -74,6 +75,11 @@ export type Replay = Score & Size & { steps: Step[] }
 export const official = (s: Status) => s === 'won' || s === 'lost'
 export const active = (s: Status) => s === 'ready' || s === 'running' || s === 'paused'
 export const covered = (v: number) => v === FLAG || v === HIDDEN
+export function median(values: number[]) {
+  const sorted = [...values].sort((a, b) => a - b)
+  const k = Math.floor(sorted.length / 2)
+  return sorted.length ? (sorted[k] + sorted[Math.floor((sorted.length - 1) / 2)]) / 2 : null
+}
 export const speedScore = (mode: Mode, elapsedMs: number) => {
   const t = MODES[mode].reference
   return Math.round((1000 * t) / (t + elapsedMs / 1000))

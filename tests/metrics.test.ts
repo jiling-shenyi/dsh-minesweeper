@@ -21,6 +21,7 @@ function example(id: number, elapsed = 100, mode: Mode = 'easy', win = true, ris
     squares: [3, 4],
     alternatives: [3],
     lesson: '查看其他数字',
+    focus: { reasons: ['lucky'], gapMs: 700 },
   }
   return {
     mode,
@@ -33,7 +34,8 @@ function example(id: number, elapsed = 100, mode: Mode = 'easy', win = true, ris
     created: 0,
     score: win ? speedScore(mode, elapsed * 1000) : null,
     revision: 1,
-    reviewVersion: 1,
+    reviewVersion: 2,
+    slowMs: 5000,
     reviewed: 100 - id,
     evidence: [e],
     notes: [],
@@ -102,6 +104,7 @@ test('跨难度去重、冲突复核、影响评分、过期和手动纠正', ()
     0,
   )
   b.evidence[0].verdict = 'safe'
+  b.evidence[0].focus = { reasons: ['slow'], gapMs: 8000 }
   b.evidence[0].behavior = 'good'
   b.evidence[0].effect = 100
   mem = buildMemory([a, b], mem, undefined, () => 'unknown')

@@ -1,4 +1,5 @@
-import { modes, POLICY, type Mode, type Score, official } from '../shared/rules.ts'
+import { median, modes, POLICY, type Mode, type Score, official } from '../shared/rules.ts'
+import { highlighted, type Highlight } from '../shared/highlights.ts'
 import type { Review, Evidence } from './review.ts'
 import type { Topic, Verdict } from './solver.ts'
 
@@ -11,6 +12,7 @@ export type Example = RecordRef &
     Evidence,
     'behavior' | 'action' | 'verdict' | 'effect' | 'text' | 'actual' | 'condition' | 'lesson'
   > & {
+    focus: Highlight
     conflict: boolean
     feedback?: Feedback
   }
@@ -62,7 +64,7 @@ export function buildMemory(
   const ids = new Set<string>()
   for (const r of rows)
     for (const e of r.evidence) {
-      if (e.behavior === 'unknown') continue
+      if (!highlighted(e) || e.behavior === 'unknown') continue
       const id = exampleId(r.id, e)
       if (ids.has(id)) continue
       ids.add(id)
@@ -74,6 +76,7 @@ export function buildMemory(
         n,
         at,
         action,
+        focus: e.focus,
         behavior,
         verdict,
         effect,
@@ -126,13 +129,21 @@ export function buildMemory(
 }
 
 export type Metric = 'speed' | 'win' | 'risk'
+export type HighlightRef = Pick<Evidence, 'n' | 'at' | 'action' | 'verdict'> & {
+  focus: Highlight
+  safer?: number
+}
+function brief(e: Evidence & { focus: Highlight }): HighlightRef {
+  const { n, at, action, verdict, focus } = e
+  return { n, at, action, verdict, focus, safer: verdict === 'avoid' ? e.alternatives[0] : undefined }
+}
 export type Mark = {
   metric: Metric
   better: boolean
   delta: number
   baseline: number
   sample: number
-  refs: (RecordRef & { text: string })[]
+  refs: (RecordRef & HighlightRef)[]
   prior: string[]
   current: string[]
 }
@@ -150,13 +161,9 @@ export type Point = {
   unknown: number
   risk: number | null
   marks: Mark[]
+  highlights: HighlightRef[]
 }
 export type Growth = Record<Mode, Point[]>
-export function median(a: number[]) {
-  const sorted = [...a].sort((x, y) => x - y),
-    k = Math.floor(a.length / 2)
-  return a.length ? (sorted[k] + sorted[Math.floor((a.length - 1) / 2)]) / 2 : null
-}
 function rates(rows: Review[]) {
   const wins = rows.filter((r) => r.status === 'won').length
   const risks = rows.reduce((s, r) => s + r.stats.risks, 0),
@@ -198,13 +205,16 @@ export function growth(all: Review[]): Growth {
         if (Math.abs(delta) + 1e-10 < limit) return
         const better = metric === 'win' ? delta > 0 : delta < 0
         const refs = sample.flatMap((game) => {
+          const candidates = game.evidence.filter(highlighted)
           const e =
-            game.evidence.find((x) =>
-              metric === 'risk' ? x.verdict === 'avoid' : x.behavior === (better ? 'good' : 'improve'),
-            ) ?? game.evidence.find((x) => x.behavior !== 'unknown')
-          return e
-            ? [{ game: game.id, mode, n: e.n, at: e.at, ended: game.ended!, id: e.id, text: e.text }]
-            : []
+            candidates.find((x) =>
+              metric === 'risk'
+                ? x.verdict === 'avoid'
+                : metric === 'speed'
+                  ? x.focus.reasons.includes('slow')
+                  : x.focus.reasons.includes('blast'),
+            ) ?? candidates[0]
+          return e ? [{ game: game.id, mode, ended: game.ended!, id: e.id, ...brief(e) }] : []
         })
         marks.push({
           metric,
@@ -228,6 +238,11 @@ export function growth(all: Review[]): Growth {
         compare('win', current.rate, prior.rate, POLICY.winDelta, before, now)
         compare('risk', current.risk, prior.risk, POLICY.riskDelta, before, now)
       }
+      const rank = new Map(r.key.map((id, index) => [id, index]))
+      const highlights = r.evidence
+        .filter(highlighted)
+        .sort((a, b) => (rank.get(a.id) ?? r.key.length) - (rank.get(b.id) ?? r.key.length))
+        .map(brief)
       output[mode].push({
         id: r.id,
         ended: r.ended!,
@@ -236,6 +251,7 @@ export function growth(all: Review[]): Growth {
         median: median(victories.slice(-w).map((x) => x.elapsed)),
         ...current,
         marks,
+        highlights,
       })
     }
   }

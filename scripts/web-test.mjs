@@ -8,7 +8,8 @@ import { once } from 'node:events'
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 const cli = resolve(process.argv[2] ?? '')
-const archive = resolve(process.argv[3] ?? 'release/dsh-minesweeper-0.1.0.tgz')
+const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)))
+const archive = resolve(process.argv[3] ?? `release/${pkg.name}-${pkg.version}.tgz`)
 assert.ok(cli.endsWith('bin.js'), 'Pass the absolute path to @deepseek-ai/dsh/lib/bin.js')
 const directory = mkdtempSync(join(tmpdir(), 'dsh-sweep-accept-'))
 const home = join(directory, 'home')
@@ -177,6 +178,7 @@ async function exercise(step, url) {
       assert.ok(i >= 0)
       await move(i, { button: 'right' })
       await move(i, { button: 'right' })
+      await delay(5100)
       if (rows()[0].status === 'running') await move(mine)
     } else {
       let n = 0
@@ -266,6 +268,12 @@ async function exercise(step, url) {
         await click('立即复盘')
         await wait('.ms-cardlink')
         await idle()
+        const important = reviews()[0].evidence.filter((e) => e.focus)
+        assert.ok(important.at(-1).focus.reasons.includes('blast'))
+        assert.equal(await page.locator('.ms-moment').count(), important.length)
+        await wait('.ms-moment.selected .ms-tag.blast')
+        await wait('.ms-moment.selected .ms-tag.slow')
+        assert.equal(await page.locator('.ms-moment .ms-tag.blast').count(), 1)
         console.log(
           'review one',
           reviews().map((r) => [r.revision, r.model, r.evidence.length]),
@@ -291,10 +299,21 @@ async function exercise(step, url) {
         await tab('成长历程')
         await wait('.ms-chart')
         await shot('chart')
+        await click('稳定性')
+        await page.locator('.ms-point').first().click()
+        await wait('.ms-pointdetails .ms-tag.blast')
+        await wait('.ms-pointdetails .ms-tag.slow')
+        await shot('highlights')
+        const death = first.evidence.at(-1)
+        await page.locator('.ms-pointlink').filter({ hasText: '踩雷' }).first().click()
+        await wait('.ms-moment.selected .ms-tag.blast')
+        assert.ok((await l('.ms-region').innerText()).includes('第 ' + death.n + ' /'))
+        assert.ok((await l('.ms-region').innerText()).includes('操作前'))
         await tab('长期记忆')
         await wait('summary')
         await l('summary').first().click()
         await wait('.ms-example')
+        assert.equal(await page.locator('.ms-example:not(:has(.ms-tag))').count(), 0)
         await shot('memory')
         await click('查看原步骤')
         await wait('.ms-replay .ms-cell')

@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { modes, MODES, POLICY, requireInput, type Mode } from '../shared/rules.ts'
 import { createGame, play, type Game } from '../core/game.ts'
-import { validReview, type Review } from '../core/review.ts'
+import { upgradeReview, validReview, type Review } from '../core/review.ts'
 import { blankMemory, latest, type Growth, type Memory } from '../core/metrics.ts'
 import { validateCommentary } from './model.ts'
 
@@ -147,10 +147,23 @@ export class Store {
     })
     const rows: Review[] = []
     const bad: string[] = []
+    let migrated = false
     for (const line of text.split(/\r?\n/).filter(Boolean)) {
       try {
-        const r: Review = JSON.parse(line),
-          g = games.get(r.id)
+        let r: Review = JSON.parse(line)
+        const g = games.get(r.id)
+        if (r.reviewVersion === 1) {
+          requireInput(g && validReview(r, g, true))
+          // Check old annotations before filtering. Bad model output must never discard a valid review.
+          try {
+            if (r.model === 'done' && r.key.length) validateCommentary(JSON.stringify(r.commentary), r)
+            else delete r.commentary
+          } catch {
+            delete r.commentary
+          }
+          r = upgradeReview(r, g)
+          migrated = true
+        }
         requireInput(g && validReview(r, g))
         if (r.model === 'done') {
           try {
@@ -168,8 +181,8 @@ export class Store {
     if (bad.length) {
       await atomic(join(this.root, 'reviews.damaged-' + randomUUID() + '.jsonl'), bad.join('\n') + '\n')
       this.warnings.push(`已隔离 ${bad.length} 条无效复盘，缺失记录会自动补齐。`)
-      await this.saveReviews(rows)
     }
+    if (bad.length || migrated) await this.saveReviews(rows)
     return latest(rows)
   }
   async saveReviews(rows: Review[]) {

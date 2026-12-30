@@ -3,8 +3,26 @@ import { actions, MODES, coord, official, type Mode } from '../shared/rules.ts'
 import { topics, verdicts, type Topic } from '../core/solver.ts'
 import { behaviors } from '../shared/labels.ts'
 import type { Dashboard, Request } from '../shared/api.ts'
-import { verified, type Growth, type Memory, type Metric, type Point, type Example } from '../core/metrics.ts'
-import { Difficulty, Empty, Icon, date, seconds, percent, type Jump, type Run } from './common.tsx'
+import {
+  verified,
+  type Growth,
+  type HighlightRef,
+  type Memory,
+  type Metric,
+  type Point,
+  type Example,
+} from '../core/metrics.ts'
+import {
+  Difficulty,
+  Empty,
+  HighlightTags,
+  Icon,
+  date,
+  seconds,
+  percent,
+  type Jump,
+  type Run,
+} from './common.tsx'
 
 type Props = { api: Request; run: Run; jump: Jump; dash: Dashboard }
 const names = { speed: '通关速度', win: '稳定性', risk: '决策质量' }
@@ -12,6 +30,56 @@ function value(p: Point, m: Metric) {
   return m === 'speed' ? p.elapsed : m === 'win' ? p.rate : p.risk
 }
 const fmt = (n: number | null, m: Metric) => (n === null ? '—' : m === 'speed' ? seconds(n) : percent(n))
+function PointLink({
+  item,
+  mode,
+  open,
+  ended,
+}: {
+  item: HighlightRef
+  mode: Mode
+  open: () => void
+  ended?: number
+}) {
+  const width = MODES[mode].width
+  return (
+    <button className="ms-cardlink ms-pointlink" onClick={open}>
+      {ended !== undefined && <small>{date(ended)}</small>}
+      <HighlightTags focus={item.focus} />
+      <b>
+        第 {item.n} 步 · {actions[item.action]} {coord(item.at, width)}
+      </b>
+      <span className="ms-muted">
+        {verdicts[item.verdict]}
+        {item.safer !== undefined && '，可先看 ' + coord(item.safer, width)}
+        {item.action === 'chord' &&
+          item.focus.blastAt !== undefined &&
+          '，引爆 ' + coord(item.focus.blastAt, width)}
+      </span>
+      <Icon name="arrow" size={16} />
+    </button>
+  )
+}
+function PointDetails({ point, mode, jump }: { point: Point; mode: Mode; jump: Jump }) {
+  const [expanded, setExpanded] = React.useState(false)
+  const items = point.highlights
+  return (
+    <section className="ms-pointdetails" aria-live="polite">
+      <div className="ms-row split">
+        <b>本局关键操作 · {items.length} 步</b>
+        {items.length > 3 && (
+          <button onClick={() => setExpanded(!expanded)}>
+            {expanded ? '收起' : '查看全部 ' + items.length + ' 步'}
+          </button>
+        )}
+      </div>
+      {!items.length && <small>本局没有冒险成功、长考或踩雷。</small>}
+      {(expanded ? items.toSorted((a, b) => a.n - b.n) : items.slice(0, 3)).map((item) => (
+        <PointLink key={item.n} item={item} mode={mode} open={() => jump(point.id, item.n)} />
+      ))}
+    </section>
+  )
+}
 export function Trends({ api, run, jump, dash }: Props) {
   const [mode, setMode] = React.useState<Mode>(dash.rows.find((g) => official(g.status))?.mode ?? 'easy')
   const [metric, choose] = React.useState<Metric>('speed')
@@ -46,7 +114,13 @@ export function Trends({ api, run, jump, dash }: Props) {
     return line
   }
   const mark = point?.marks.find((m) => m.metric === metric)
+  const otherGames = mark?.refs.filter((f) => f.game !== point?.id) ?? []
   const scroller = React.useRef<HTMLDivElement>(null)
+  const details = React.useRef<HTMLDivElement>(null)
+  function inspect(id: string) {
+    pick(id)
+    window.requestAnimationFrame(() => details.current?.scrollIntoView({ block: 'nearest' }))
+  }
   React.useEffect(() => {
     if (scroller.current) scroller.current.scrollLeft = width
   }, [mode, metric, width])
@@ -133,14 +207,18 @@ export function Trends({ api, run, jump, dash }: Props) {
                       role="button"
                       tabIndex={0}
                       aria-label={'第 ' + (i + 1) + ' 局 ' + fmt(v, metric)}
-                      onClick={() => pick(p.id)}
+                      aria-pressed={p === point}
+                      onClick={() => inspect(p.id)}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter') pick(p.id)
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          inspect(p.id)
+                        }
                       }}
                       className="ms-point"
                     >
                       <title>{date(p.ended) + ' · ' + fmt(v, metric)}</title>
-                      <circle cx={x(i)} cy={h} r={13} fill="transparent" />
+                      <rect x={x(i) - 14} y="0" width="28" height="272" fill="transparent" />
                       {p === point && (
                         <circle cx={x(i)} cy={h} r="11" fill="var(--ms-accent)" opacity=".14" />
                       )}
@@ -186,6 +264,9 @@ export function Trends({ api, run, jump, dash }: Props) {
                 <Icon name="arrow" size={15} />
               </button>
             </div>
+            <div ref={details}>
+              <PointDetails key={point.id} point={point} mode={mode} jump={jump} />
+            </div>
           </div>
           {mark && (
             <section className="ms-box">
@@ -198,14 +279,22 @@ export function Trends({ api, run, jump, dash }: Props) {
               <p>
                 对比此前 {mark.prior.length} {metric === 'speed' ? '胜中位数' : '局'}{' '}
                 {fmt(mark.baseline, metric)}，本次样本 {mark.sample} 局。
-                {mark.refs.length ? '以下是同时出现的操作，仅供排查可能原因。' : '原因待确认。'}
+                {mark.refs.length ? '操作和指标同时出现，不能据此推断原因。' : '原因待确认。'}
               </p>
-              {mark.refs.map((f) => (
-                <button key={f.game} className="ms-cardlink" onClick={() => jump(f.game, f.n)}>
-                  {date(f.ended)} · 第 {f.n} 步 · {f.text}
-                  <Icon name="arrow" />
-                </button>
-              ))}
+              {!!otherGames.length && (
+                <details>
+                  <summary>窗口内其他对局的关键操作 · {otherGames.length} 局</summary>
+                  {otherGames.map((f) => (
+                    <PointLink
+                      key={f.game}
+                      item={f}
+                      mode={mode}
+                      ended={f.ended}
+                      open={() => jump(f.game, f.n)}
+                    />
+                  ))}
+                </details>
+              )}
             </section>
           )}
         </>
@@ -227,6 +316,7 @@ function ExampleRow({
   return (
     <div className="ms-example">
       <div className="ms-row split">
+        <HighlightTags focus={x.focus} />
         <b>
           {MODES[x.mode].label} · {date(x.ended)} · 第 {x.n} 步 {coord(x.at, MODES[x.mode].width)}
         </b>
@@ -314,22 +404,19 @@ export function Memories({ api, run, jump, dash }: Props) {
             <option value="">全部表现</option>
             <option value="good">好操作</option>
             <option value="improve">待改进</option>
+            <option value="neutral">中性</option>
             <option value="check">待核实</option>
             <option value="custom">已纠正或忽略</option>
           </select>
         </div>
       </div>
       <p>
-        各难度共享知识点。重要性按最近 20
-        局计算，掌握情况统计所有可判断机会。纠正或忽略后，相关证据不再计入表现。
+        只记有判定依据的冒险成功、长考和踩雷。各难度共享知识点，按最近 20
+        局计算重要性。已纠正或忽略的记录不计入表现。
       </p>
       {!shown?.length ? (
         <Empty icon="book">
-          {!data
-            ? '正在加载…'
-            : data.entries.length
-              ? '暂无匹配记录'
-              : '完成复盘后，这里会保留有依据的选择和可改进的例子。'}
+          {!data ? '正在加载…' : data.entries.length ? '暂无匹配记录' : '还没有可提取知识点的关键操作。'}
         </Empty>
       ) : (
         shown.map(({ e, examples }) => {

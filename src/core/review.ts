@@ -13,6 +13,7 @@ import {
 } from '../shared/rules.ts'
 import { judge, solve, topics, verdicts, type Decision, type Topic, type Verdict } from './solver.ts'
 import { summary, type Game } from './game.ts'
+import { highlight, highlighted, reasonText, thinkingTimes, type Highlight } from '../shared/highlights.ts'
 
 import type { Behavior } from '../shared/labels.ts'
 export type Evidence = Decision & {
@@ -27,6 +28,7 @@ export type Evidence = Decision & {
   signature: string
   lesson: string
   wrongFlag?: boolean
+  focus?: Highlight
   linked?: { n: number; at: number; verdict: Verdict }[]
 }
 export type Note = { n: number; text: string }
@@ -38,12 +40,13 @@ export type Review = Score & {
   reviewVersion: number
   revision: number
   reviewed: number
+  slowMs: number
   evidence: Evidence[]
   key: string[]
   stats: { counts: Record<Verdict, number>; risks: number; judged: number; unknown: number }
   notes: Note[]
   suggestion: string
-  model: 'pending' | 'done'
+  model: 'pending' | 'done' | 'skipped'
   commentary?: Commentary
 }
 export const advice: Record<Topic, string> = {
@@ -94,16 +97,60 @@ function behavior(action: string, v: Verdict): Behavior {
   return v === 'safe' ? 'good' : 'improve'
 }
 export function priority(items: Evidence[], notes: Note[]) {
+  const candidates = items.filter(highlighted)
   const chosen: Evidence[] = []
   const add = (e?: Evidence) => {
     if (e && !chosen.includes(e) && chosen.length < POLICY.keySteps) chosen.push(e)
   }
-  for (const note of notes.slice().reverse()) add(items.find((e) => e.n === note.n))
-  const ordered = [...items].sort((a, b) => b.effect - a.effect || b.n - a.n)
-  add(ordered.find((e) => e.behavior === 'improve'))
-  add(ordered.find((e) => e.behavior === 'good'))
+  const noted = new Set(notes.map((note) => note.n))
+  const ordered = candidates.sort(
+    (a, b) =>
+      Number(noted.has(b.n)) - Number(noted.has(a.n)) ||
+      Number(b.verdict === 'avoid') - Number(a.verdict === 'avoid') ||
+      b.focus.gapMs - a.focus.gapMs ||
+      a.n - b.n,
+  )
+  add(ordered.find((e) => e.focus.reasons.includes('blast')))
+  add(ordered.find((e) => e.focus.reasons.includes('lucky')))
+  add(
+    ordered.filter((e) => e.focus.reasons.includes('slow')).sort((a, b) => b.focus.gapMs - a.focus.gapMs)[0],
+  )
   for (const e of ordered) add(e)
   return chosen.map((e) => e.id)
+}
+function selectHighlights(g: Game, evidence: Evidence[], notes: Note[]) {
+  const timing = thinkingTimes(g)
+  for (const e of evidence) e.focus = highlight(g.steps[e.n - 1], e.verdict, timing)
+  const key = priority(evidence, notes)
+  const first = evidence.find((e) => e.id === key[0])
+  const suggestion = !first
+    ? '本局没有需要重点回看的操作。'
+    : first.verdict === 'unknown'
+      ? '这一步缺少充分证据，可以回到操作前重新核对数字。'
+      : advice[first.topic]
+  return { slowMs: timing.slowMs, key, suggestion }
+}
+
+// Reuse the original, pre-move proofs. A display upgrade should not bill the player for old games.
+export function upgradeReview(old: Review, g: Game): Review {
+  const evidence = old.evidence.map((e) => ({ ...e }))
+  const selection = selectHighlights(g, evidence, old.notes)
+  const items = old.commentary?.items.filter((item) => selection.key.includes(item.id))
+  const commentary = items?.length
+    ? {
+        items,
+        suggestion:
+          items.length === old.commentary!.items.length ? old.commentary!.suggestion : selection.suggestion,
+      }
+    : undefined
+  return {
+    ...old,
+    ...selection,
+    reviewVersion: POLICY.review,
+    evidence,
+    commentary,
+    model: commentary ? 'done' : old.model === 'pending' && selection.key.length ? 'pending' : 'skipped',
+  }
 }
 export async function analyze(
   g: Game,
@@ -191,23 +238,21 @@ export async function analyze(
     if (action === 'open') first = false
     for (const [i, v] of s.changes) cells[i] = v
   }
-  const key = priority(evidence, notes)
-  const focus = evidence.find((e) => e.id === key[0])
+  const selection = selectHighlights(g, evidence, notes)
   return {
     ...summary(g),
     reviewVersion: POLICY.review,
     revision,
     reviewed: now,
     evidence,
-    key,
+    ...selection,
     stats,
     notes,
-    suggestion: focus ? advice[focus.topic] : '下一局先从已打开的数字开始推理。',
-    model: 'pending',
+    model: selection.key.length ? 'pending' : 'skipped',
   }
 }
 
-export function validReview(r: Review, g: Game): boolean {
+export function validReview(r: Review, g: Game, legacy = false): boolean {
   if (
     r.id !== g.id ||
     r.mode !== g.mode ||
@@ -216,17 +261,18 @@ export function validReview(r: Review, g: Game): boolean {
     r.ended !== g.ended ||
     r.elapsed !== g.elapsed ||
     r.score !== g.score ||
-    r.reviewVersion !== POLICY.review ||
+    r.reviewVersion !== (legacy ? 1 : POLICY.review) ||
     !Number.isSafeInteger(r.revision) ||
     r.revision < 1 ||
     !Array.isArray(r.evidence) ||
     !Array.isArray(r.notes) ||
-    !['done', 'pending'].includes(r.model) ||
+    !['done', 'pending', 'skipped'].includes(r.model) ||
     !Array.isArray(r.key) ||
     r.key.length > POLICY.keySteps
   )
     return false
   const ids = new Set<string>()
+  const timing = thinkingTimes(g)
   const counts = { ...r.stats.counts }
   for (const v of Object.keys(verdicts) as Verdict[]) counts[v] = 0
   for (const e of r.evidence) {
@@ -249,6 +295,15 @@ export function validReview(r: Review, g: Game): boolean {
       typeof e.lesson !== 'string'
     )
       return false
+    if (!legacy) {
+      const expected = highlight(s, e.verdict, timing)
+      if (
+        e.focus?.gapMs !== expected?.gapMs ||
+        e.focus?.blastAt !== expected?.blastAt ||
+        JSON.stringify(e.focus?.reasons) !== JSON.stringify(expected?.reasons)
+      )
+        return false
+    }
     ids.add(e.id)
     counts[e.verdict]++
   }
@@ -256,6 +311,9 @@ export function validReview(r: Review, g: Game): boolean {
   return (
     r.key.every((id) => ids.has(id)) &&
     r.notes.every((note) => g.steps[note.n - 1] && typeof note.text === 'string') &&
+    (legacy ||
+      (r.slowMs === timing.slowMs &&
+        JSON.stringify(r.key) === JSON.stringify(priority(r.evidence, r.notes)))) &&
     Object.entries(counts).every(([v, n]) => r.stats.counts[v as Verdict] === n) &&
     r.stats.risks === single.filter((e) => e.verdict === 'avoid').length &&
     r.stats.judged === single.filter((e) => e.verdict !== 'unknown').length &&
@@ -264,5 +322,6 @@ export function validReview(r: Review, g: Game): boolean {
 }
 export function describe(r: Review, e: Evidence) {
   const at = coord(e.at, MODES[r.mode].width)
-  return `第 ${e.n} 步 ${at} · ${topics[e.topic]}，事前${verdicts[e.verdict]}。${e.text} 事后${e.actual}。`
+  const reasons = e.focus?.reasons.map((reason) => reasonText(e.focus!, reason)).join('、')
+  return `第 ${e.n} 步 ${at} · ${reasons} · ${topics[e.topic]}，事前${verdicts[e.verdict]}。${e.text} 事后${e.actual}。`
 }

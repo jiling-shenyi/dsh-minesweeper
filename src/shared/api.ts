@@ -14,6 +14,7 @@ export interface Progress {
 }
 export interface Row extends Score {
   progress: Progress
+  highlights?: number
 }
 export type Trial = {
   game: string

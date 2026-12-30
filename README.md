@@ -2,11 +2,11 @@
 
 **非官方项目，由 [jiling-shenyi](https://github.com/jiling-shenyi) 独立维护。** 在 DeepSeek Harness 侧栏打开「扫雷」。踩雷后可以回到当时那一步，看哪些格子有证据判定安全，再把答案藏起来重试。支持三种难度、逐步回放、DeepSeek 解说和成长曲线。界面使用中文。
 
-[下载安装包 0.1.0](https://raw.githubusercontent.com/jiling-shenyi/dsh-minesweeper/main/release/dsh-minesweeper-0.1.0.tgz) · [SHA-256](https://raw.githubusercontent.com/jiling-shenyi/dsh-minesweeper/main/release/dsh-minesweeper-0.1.0.tgz.sha256) · [更多截图与实测记录](https://github.com/jiling-shenyi/dsh-minesweeper/blob/main/docs/开发与验收.md) · [反馈问题](https://github.com/jiling-shenyi/dsh-minesweeper/issues)
+[下载安装包 0.2.0](https://raw.githubusercontent.com/jiling-shenyi/dsh-minesweeper/main/release/dsh-minesweeper-0.2.0.tgz) · [SHA-256](https://raw.githubusercontent.com/jiling-shenyi/dsh-minesweeper/main/release/dsh-minesweeper-0.2.0.tgz.sha256) · [更多截图与实测记录](https://github.com/jiling-shenyi/dsh-minesweeper/blob/main/docs/开发与验收.md) · [反馈问题](https://github.com/jiling-shenyi/dsh-minesweeper/issues)
 
-![在 DSH 里逐步回放，查看插旗依据与 DeepSeek 解说](https://raw.githubusercontent.com/jiling-shenyi/dsh-minesweeper/main/docs/screenshots/review.png)
+![在 DSH 里查看关键操作和当时依据](https://raw.githubusercontent.com/jiling-shenyi/dsh-minesweeper/main/docs/screenshots/highlights.png)
 
-**兼容范围**　已在 Windows 的 DSH Web `0.4.0-rc.2` 和 Desktop `0.4.0-rc.1` 上测试。首版面向 Web。包使用 DSH bundle 和 Web Client 模块加载器。程序复盘、存档、练习和统计可离线使用。配置 DSH 官方 DeepSeek 模型后可生成额外解说，使用模型可能产生费用。
+**兼容范围**　已在 Windows 的 DSH Web `0.4.0-rc.2` 和 Desktop `0.4.0-rc.2` 上测试。包使用 DSH bundle 和 Web Client 模块加载器。程序复盘、存档、练习和统计可离线使用。配置 DSH 官方 DeepSeek 模型后可生成额外解说，使用模型可能产生费用。
 
 ## 安装
 
@@ -14,7 +14,7 @@
 
 ### 从「发现」安装
 
-1. 在支持此功能的 DSH 中打开「插件 → 实验性插件」，启用「自定义插件索引」。
+1. 在支持此功能的 DSH 中打开「插件 → 实验性」，启用「自定义插件索引」。
 2. 进入「发现 → 添加索引源」，粘贴下面的完整地址。
 
    ```text
@@ -27,7 +27,7 @@
 
 ### 从本地安装包安装
 
-下载顶部的 `dsh-minesweeper-0.1.0.tgz`，无需解压。可用 PowerShell 的 `Get-FileHash .\dsh-minesweeper-0.1.0.tgz -Algorithm SHA256` 与上面的校验文件比对。将归档留在固定位置，方便 profile 后续重装依赖。安装后无需源码、Codex、额外 HTTP 服务或其他插件项目。
+下载顶部的 `dsh-minesweeper-0.2.0.tgz`，无需解压。可用 PowerShell 的 `Get-FileHash .\dsh-minesweeper-0.2.0.tgz -Algorithm SHA256` 与上面的校验文件比对。将归档留在固定位置，方便 profile 后续重装依赖。安装后无需源码、Codex、额外 HTTP 服务或其他插件项目。
 
 #### Web
 
@@ -36,7 +36,7 @@
 ```powershell
 dsh --version
 dsh --profile web --help
-dsh plugin --profile web add ./dsh-minesweeper-0.1.0.tgz
+dsh plugin --profile web add ./dsh-minesweeper-0.2.0.tgz
 dsh --profile web --dump-config
 dsh --profile web
 ```
@@ -52,7 +52,7 @@ dsh --profile web
 ```powershell
 $dsh = Join-Path $env:LOCALAPPDATA 'Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
 & $dsh --version
-& $dsh plugin --profile desktop add ./dsh-minesweeper-0.1.0.tgz
+& $dsh plugin --profile desktop add ./dsh-minesweeper-0.2.0.tgz
 & $dsh plugin --profile desktop list
 ```
 
@@ -75,13 +75,29 @@ $dsh = Join-Path $env:LOCALAPPDATA 'Programs\DeepSeek Harness\resources\runtime\
 7. 「成长历程」按难度分开。通关速度显示每局胜利用时、速度分及近期中位数。与此前 5 胜中位数相比变化达到 20% 时标注。最近 10 局与紧邻的前 10 局比较胜率与可避免冒险占比，阈值分别是 20 和 10 个百分点。冒险分母只统计可判定的主动单格开格，排除首开、自动展开、无效及未知。点击节点查看样本量、相关证据和原局。样本不足时只显示已有记录。
 8. 「长期记忆」跨难度合并知识点，显示正反例、适用操作、时间和近期变化。影响胜负、风险、效率分别计 100、60、30 分，重叠取最大值。重要性为最近 20 局中最高影响分的 70% 加上每个有证据的不同对局 10 分，加分上限 30 分。可纠正、忽略或恢复某条证据。掌握情况单独统计，无法判断的步骤不计好坏。开局提醒可关闭。
 
+## 哪些操作值得回看
+
+在「对局与复盘」点「查看复盘」可直达关键操作。点「回放」仍从头播放全部动作。复盘卡片只列出下列情况，同一步有多个标签也只计一次。
+
+| 标签 | 依据 |
+|---|---|
+| 冒险成功 | 开格或快速开格没有踩雷，但当时的数字允许目标有雷。区分有安全替代和确实只能猜。求解未完成时不据此推测运气。 |
+| 长考 | 有效开格、插旗或快速开格前的用时达到本局门槛。间隔从上一次有效棋盘操作算起，扣除暂停，忽略无效点击。首开前的等待不计。 |
+| 踩雷 | 记录实际引爆的那一步。快速开格会标明引爆格并追溯相关错旗。确实需要猜测时，踩雷本身不算判断错误。 |
+
+本局有至少 5 个有效操作间隔时，长考门槛取 5 秒与间隔中位数 3 倍中的较大值，向上取整到 0.1 秒。样本不足时用 5 秒。长考只是回看线索，不代表能力或心理状态。
+
+- 成长曲线保留全局统计口径。点任一节点可读该局关键操作的步号、坐标、标签和判断，默认展示最多 3 步，可展开全部。点击某一行回到那一步。
+- 长期记忆只从有判定依据的关键操作中提取知识点。常规操作保留在回放与基础统计中。没有关键操作时不调用模型，不补普通步骤。
+- 从 0.1.0 升级后，首次加载按原始操作时间与已保存的程序判定重新筛选，保留对局、备注、纠正和忽略设置。已完成的旧解说只复用仍与所选关键操作对应的内容。需要新解说时点「重新复盘」。未完成的复盘沿用原有补齐机制。
+
 ## DeepSeek 解说与对话工具
 
 在 DSH 自己的模型设置里配置官方 DeepSeek API 或账户登录，并将所需的官方 DeepSeek 模型设为默认。插件不接收 API Key。Host 读取 `agentDefaultModel.currentSelection()`，对 `deepseek-official` 或 `deepseek-account` 路由使用 `ctx.llm.prepareCall` 和 `call.stream`。实际模型名、认证与网络设置由宿主提供。其他提供方不会收到对局资料。
 
 - 游戏过程中不调用模型。基础判定只读取操作前可见数字、棋盘大小、总雷数及拟执行动作。旗子也作为未知变量。使用邻域计数、包含差集、全局约束和有限分区枚举。未完成证明时显示「暂时无法判断」，不做选点概率排名。
-- 每次需要解说时发起一次独立请求，包含最多 3 个关键片段、已验证的依据、相关历史计数及最近最多 3 条玩家备注。备注可能传给模型，请勿填入隐私或密钥。请求不含整局雷图、其他聊天、文件或工具权限，不会插入当前聊天。
-- 输出校验证据 ID、判定、知识点与文本。步号和坐标由程序回填。45 秒超时、凭据缺失、模型离线或返回内容未通过校验时显示「解说待补」。可重试未完成项。已保存的基础判定继续驱动记忆和统计。模型文字仅供参考。选择「重新复盘」或保存备注会请求新版本，校验和落盘成功后才替换旧贡献。
+- 每次需要解说时发起一次独立请求，包含最多 3 个关键片段、已验证的依据、相关历史计数及这些片段对应的玩家备注。备注可能传给模型，请勿填入隐私或密钥。请求不含整局雷图、其他聊天、文件或工具权限，不会插入当前聊天。
+- 输出校验证据 ID、判定、知识点与文本。步号和坐标由程序回填。45 秒超时、凭据缺失、模型离线或返回内容未通过校验时显示「解说待补」。可重试未完成项。已保存的基础判定继续驱动记忆和统计。模型文字仅供参考。选择「重新复盘」或在关键操作上保存备注会请求新版本，普通步骤的备注仅在本地保存，校验和落盘成功后才替换旧贡献。
 - 有工具服务的本地所有者会话会注册 `minesweeper_history`。可询问「复盘上一局」「我最近中级扫雷变快了吗」「再练上次插错旗的局面」。后一项选中练习后，进入扫雷点击「继续对话练习」。实际调用由宿主的工具策略与模型决定。工具只能查询本用户的已结束正式局。
 
 ## 数据位置与安全
@@ -124,7 +140,7 @@ pnpm run verify
 pnpm pack --pack-destination release
 ```
 
-产物为 `release/dsh-minesweeper-0.1.0.tgz`。从 `release` 目录按前面的命令安装。`pnpm run verify` 串行执行类型检查、测试与构建。单元测试使用临时目录、可控时钟和测试数据。仓库跟踪两个 `dist/*.js` 入口，索引固定到包含预构建产物的完整 Git 提交，安装时无需执行构建脚本。
+产物为 `release/dsh-minesweeper-0.2.0.tgz`。从 `release` 目录按前面的命令安装。`pnpm run verify` 串行执行类型检查、测试与构建。单元测试使用临时目录、可控时钟和测试数据。仓库跟踪两个 `dist/*.js` 入口，索引固定到包含预构建产物的完整 Git 提交，安装时无需执行构建脚本。
 
 可选的 `pnpm run test:web <DSH的lib/bin.js绝对路径>` 需要本机有 Chrome 或设置 `BROWSER_CHANNEL=msedge`。请先打包，另在临时目录准备官方 `@deepseek-ai/dsh@0.4.0-rc.2`。脚本启动隔离的临时 Web profile，检查实际归档、工具注册、游戏、回放、练习、重启、卸载和重装。它移除测试进程继承的 DeepSeek API Key，验证无模型时的行为。临时目录保留截图和测试存档供检查。不要将测试数据提交到 Git。
 

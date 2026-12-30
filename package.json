@@ -1,7 +1,7 @@
 {
   "name": "dsh-minesweeper",
-  "version": "0.1.0",
-  "description": "DeepSeek Harness 扫雷 · 可验证的逐步复盘、练习与成长记录",
+  "version": "0.2.0",
+  "description": "DeepSeek Harness 扫雷 · 关键操作复盘、局面练习与成长记录",
   "author": "jiling-shenyi",
   "repository": {
     "type": "git",

@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { reasonText, type Highlight } from '../shared/highlights.ts'
 import {
   BLAST,
   FLAG,
@@ -53,6 +54,18 @@ export function elapsed(ms: number) {
   return String(Math.floor(secs / 60)).padStart(2, '0') + ':' + String(secs % 60).padStart(2, '0')
 }
 export const seconds = (ms: number) => Number((ms / 1000).toFixed(2)) + ' 秒'
+export function HighlightTags({ focus }: { focus: Highlight }) {
+  return (
+    <span className="ms-tags">
+      {focus.reasons.map((reason) => (
+        <span className={'ms-tag ' + reason} key={reason}>
+          <Icon name={reason === 'blast' ? 'mine' : reason === 'slow' ? 'clock' : 'stars'} size={14} />
+          {reasonText(focus, reason)}
+        </span>
+      ))}
+    </span>
+  )
+}
 export const percent = (value: number | null) =>
   value === null ? '—' : Number((value * 100).toFixed(1)) + '%'
 export function date(t: number) {

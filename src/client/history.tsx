@@ -14,7 +14,18 @@ import type { Dashboard, Progress, Request, Row, Trial } from '../shared/api.ts'
 import { topics, verdicts } from '../core/solver.ts'
 import type { Evidence, Review } from '../core/review.ts'
 import { behaviors } from '../shared/labels.ts'
-import { Board, Difficulty, Empty, Icon, date, seconds, percent, type Jump, type Run } from './common.tsx'
+import {
+  Board,
+  Difficulty,
+  Empty,
+  HighlightTags,
+  Icon,
+  date,
+  seconds,
+  percent,
+  type Jump,
+  type Run,
+} from './common.tsx'
 
 const labels = { waiting: '待处理', working: '处理中', done: '完成', error: '待重试' }
 const stages = { structure: '基础复盘', model: '模型解说', memory: '记忆', growth: '曲线' } as const
@@ -77,13 +88,18 @@ export function History({
                 {seconds(r.elapsed)}
                 <small>{r.score !== null ? r.score + ' 分' : '安全格 ' + percent(r.ratio)}</small>
               </span>
-              <span className="ms-muted">{state(r)}</span>
+              <span className="ms-muted">
+                {state(r)}
+                {r.highlights !== undefined && (
+                  <small>{r.highlights ? '关键操作 ' + r.highlights + ' 步' : '无关键操作'}</small>
+                )}
+              </span>
               <div className="ms-row">
                 {r.ended === null ? (
                   <button onClick={back}>继续游戏</button>
                 ) : (
                   <>
-                    <button onClick={() => show(r.id)}>回放</button>
+                    <button onClick={() => show(r.id, 1)}>回放</button>
                     {official(r.status) && (
                       <button
                         className="tint"
@@ -110,6 +126,7 @@ function Explanation({ e, width }: { e: Evidence; width: number }) {
       </p>
       <p>
         <b>结果</b>　{e.actual}
+        {e.action === 'chord' && e.focus?.blastAt !== undefined && ' · 引爆 ' + coord(e.focus.blastAt, width)}
       </p>
       {e.linked?.map((f) => (
         <p key={f.n}>
@@ -139,8 +156,8 @@ export function ReplayPage({ api, run, target, progress, back, refresh }: Props)
     [speed, setSpeed] = React.useState(1)
   const [practice, setPractice] = React.useState(!!target.practice),
     [trial, setTrial] = React.useState<Trial>()
-  const [note, setNote] = React.useState(''),
-    [showAll, expand] = React.useState(false)
+  const [note, setNote] = React.useState('')
+  const initial = React.useRef(target.n === undefined)
   const [light, setLight] = React.useState(0)
   const [waiting, wait] = React.useState(false)
   const game = data?.game,
@@ -150,7 +167,14 @@ export function ReplayPage({ api, run, target, progress, back, refresh }: Props)
     let live = true
     run(async () => {
       const detail = await api('detail', { id: target.id })
-      if (live) setData(detail)
+      if (!live) return
+      if (initial.current && detail.review) {
+        const review = detail.review
+        const lead = review.evidence.find((item) => item.id === review.key[0])
+        if (lead) setN(lead.n)
+        initial.current = false
+      }
+      setData(detail)
     })
     return () => {
       live = false
@@ -193,6 +217,7 @@ export function ReplayPage({ api, run, target, progress, back, refresh }: Props)
     pos = after ? n : n - 1
   const frame = replayAt(game, pos)
   function seek(to: number, isAfter = false) {
+    initial.current = false
     play(false)
     setN(to)
     setAfter(isAfter)
@@ -217,8 +242,7 @@ export function ReplayPage({ api, run, target, progress, back, refresh }: Props)
   }
   const trainable = frame.cells.some((v) => v >= 0) && !after && official(game.status) && !!r
   const coordAt = (i: number) => coord(i, game.width)
-  const selected = r?.commentary?.items.map((x) => x.id) ?? r?.key ?? []
-  const cards = showAll ? r?.evidence : selected.map((k) => r!.evidence.find((e) => e.id === k)!)
+  const cards = (r?.evidence ?? []).toSorted((a, b) => Number(b.n === n) - Number(a.n === n))
   const clipped = focus?.clues.slice(0, Math.min(light, 10))
   return (
     <div ref={root} className="ms-replay">
@@ -292,6 +316,7 @@ export function ReplayPage({ api, run, target, progress, back, refresh }: Props)
                 </button>
                 <button
                   onClick={() => {
+                    initial.current = false
                     if (!playing && pos === game.steps.length) seek(1)
                     play(!playing)
                   }}
@@ -323,14 +348,6 @@ export function ReplayPage({ api, run, target, progress, back, refresh }: Props)
                     {trial.decision.text}
                   </div>
                 )}
-                {focus && (
-                  <>
-                    <b>
-                      {topics[focus.topic]} · {verdicts[focus.verdict]}
-                    </b>
-                    <Explanation e={focus} width={game.width} />
-                  </>
-                )}
                 <div className="ms-row">
                   {trainable && (
                     <button className="tint" onClick={() => jump(n, true)}>
@@ -353,7 +370,7 @@ export function ReplayPage({ api, run, target, progress, back, refresh }: Props)
                       onChange={(e) => setNote(e.target.value)}
                     />
                     <button onClick={() => retry(true, true)} disabled={progress?.busy}>
-                      保存并复盘
+                      {r && !focus ? '保存备注' : '保存并复盘'}
                     </button>
                   </div>
                 )}
@@ -384,68 +401,75 @@ export function ReplayPage({ api, run, target, progress, back, refresh }: Props)
                   <div className="ms-progress">
                     {keys.map((k) => (
                       <span key={k} title={stages[k]}>
-                        {k === 'model' && progress.model === 'error'
-                          ? '解说待补'
-                          : stages[k] + ' · ' + labels[progress[k]]}
+                        {k === 'model' && r?.model === 'skipped'
+                          ? cards.length
+                            ? '解说 · 可重新生成'
+                            : '无需解说'
+                          : k === 'model' && progress.model === 'error'
+                            ? '解说待补'
+                            : stages[k] + ' · ' + labels[progress[k]]}
                       </span>
                     ))}
                   </div>
                 )}
                 {r && (
                   <>
-                    <p>
-                      第 {r.revision} 版 · 主动开格冒险 {r.stats.risks} / {r.stats.judged} · 未判定{' '}
-                      {r.stats.unknown} 次
-                    </p>
-                    <div className="ms-counts">
-                      {Object.entries(r.stats.counts)
-                        .filter(([, c]) => c)
-                        .map(([k, c]) => (
-                          <span key={k}>
-                            {verdicts[k as keyof typeof verdicts]} {c}
-                          </span>
-                        ))}
-                    </div>
                     <div className="ms-row split">
-                      <h3>{showAll ? '全部判定' : '关键步骤'}</h3>
-                      <button onClick={() => expand(!showAll)}>
-                        {showAll ? '只看关键步骤' : '全部 ' + r.evidence.length + ' 步'}
-                      </button>
+                      <h3>关键操作 · {cards.length} 步</h3>
+                      <span className="ms-muted">本局长考 ≥ {seconds(r.slowMs)}</span>
                     </div>
-                    {!r.evidence.length && <p>除首开外没有可分析的操作。</p>}
+                    {!cards.length && (
+                      <p className="ms-strip">本局没有冒险成功、长考或踩雷。仍可用进度条回放整局。</p>
+                    )}
                     <div className="ms-cards">
-                      {cards?.map((e) => {
+                      {cards.map((e) => {
                         const commentary = r.commentary?.items.find((i) => i.id === e.id)
                         return (
-                          <article key={e.id} className={'ms-box ' + (e.n === n ? 'selected' : '')}>
-                            <button className="ms-cardlink" onClick={() => jump(e.n)}>
-                              <span className={'ms-status ' + e.behavior}>{behaviors[e.behavior]}</span>
+                          <article key={e.id} className={'ms-box ms-moment ' + (e.n === n ? 'selected' : '')}>
+                            <button
+                              className="ms-cardlink"
+                              aria-current={e.n === n ? 'step' : undefined}
+                              onClick={() => jump(e.n)}
+                            >
+                              {e.focus && <HighlightTags focus={e.focus} />}
                               <b>
                                 第 {e.n} 步 · {actions[e.action]} {coordAt(e.at)}
                               </b>
                               <Icon name="arrow" size={15} />
                             </button>
-                            <strong>
-                              {topics[e.topic]} · {verdicts[e.verdict]}
-                            </strong>
-                            <Explanation e={e} width={game.width} />
-                            {commentary && <p className="ms-ai">DeepSeek　{commentary.text}</p>}
-                            {r.notes.find((x) => x.n === e.n) && (
-                              <p>你的备注　{r.notes.find((x) => x.n === e.n)?.text}</p>
-                            )}
-                            {replayAt(game, e.n - 1).cells.some((c) => c >= 0) && (
-                              <button className="tint" onClick={() => jump(e.n, true)}>
-                                再试一次
-                              </button>
+                            <div className="ms-row split">
+                              <strong>
+                                {topics[e.topic]} · {verdicts[e.verdict]}
+                              </strong>
+                              <span className={'ms-status ' + e.behavior}>{behaviors[e.behavior]}</span>
+                            </div>
+                            {e.n === n && (
+                              <>
+                                <Explanation e={e} width={game.width} />
+                                {commentary && <p className="ms-ai">DeepSeek　{commentary.text}</p>}
+                                {r.notes.find((x) => x.n === e.n) && (
+                                  <p>你的备注　{r.notes.find((x) => x.n === e.n)?.text}</p>
+                                )}
+                                <button className="tint" onClick={() => jump(e.n, true)}>
+                                  再试一次
+                                </button>
+                              </>
                             )}
                           </article>
                         )
                       })}
                     </div>
-                    <div className="ms-strip">
-                      <Icon name="stars" />
-                      {r.commentary?.suggestion ?? r.suggestion}
-                    </div>
+                    {!!cards.length &&
+                      (!focus || !(focus.lesson.endsWith(r.suggestion) && !r.commentary)) && (
+                        <div className="ms-strip">
+                          <Icon name="stars" />
+                          {r.commentary?.suggestion ?? r.suggestion}
+                        </div>
+                      )}
+                    <p className="ms-muted">
+                      全局主动开格中，可避免的冒险 {r.stats.risks} / {r.stats.judged}，未判定{' '}
+                      {r.stats.unknown} 次。
+                    </p>
                   </>
                 )}
               </>

@@ -576,16 +576,14 @@ body[data-ds-dark-theme=''] .dms {
 .dms .ms-note {
   margin-top: 14px;
 }
-.dms .ms-progress,
-.dms .ms-counts {
+.dms .ms-progress {
   display: flex;
   flex-wrap: wrap;
   gap: 7px;
   font-size: 12px;
   color: var(--ms-muted);
 }
-.dms .ms-progress span,
-.dms .ms-counts span {
+.dms .ms-progress span {
   border-radius: 6px;
   background: var(--ms-canvas);
   padding: 5px 8px;
@@ -614,6 +612,56 @@ body[data-ds-dark-theme=''] .dms {
 }
 .dms .ms-cardlink svg {
   margin-left: auto;
+}
+.dms .ms-tags,
+.dms .ms-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.dms .ms-tags,
+.dms .ms-cardlink {
+  flex-wrap: wrap;
+}
+.dms .ms-tag {
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--ms-soft);
+  color: var(--ms-accent);
+}
+.dms .ms-tag.blast {
+  color: var(--ms-bad);
+  background: var(--ms-warm);
+}
+.dms .ms-tag.slow {
+  color: var(--ms-ink);
+  background: color-mix(in srgb, #699bee 17%, var(--ms-bg));
+}
+.dms .ms-moment.selected {
+  color: var(--ms-ink);
+  border-color: var(--ms-accent);
+  background: color-mix(in srgb, var(--ms-soft) 32%, var(--ms-bg));
+}
+.dms .ms-moment:not(.selected) {
+  padding-block: 12px;
+}
+.dms .ms-moment:not(.selected) strong {
+  font-size: 13px;
+  color: var(--ms-muted);
+  font-weight: 500;
+}
+.dms .ms-pointdetails {
+  border-top: 1px solid var(--ms-line);
+  margin-top: 16px;
+  padding-top: 14px;
+}
+.dms .ms-box button.ms-pointlink {
+  padding: 8px 0;
+  margin: 4px 0 0;
+  gap: 8px 13px;
 }
 .dms .ms-box button.ms-cardlink:hover,
 .dms .ms-ai {

@@ -19,6 +19,7 @@ import { createGame, play, playback, summary, visible, type Game } from '../core
 import { advice, analyze, assess, describe, validReview, type Note, type Review } from '../core/review.ts'
 import { blankMemory, buildMemory, chronological, growth, type Growth, type Memory } from '../core/metrics.ts'
 import { judge } from '../core/solver.ts'
+import { highlighted } from '../shared/highlights.ts'
 import { explain, type Model } from './model.ts'
 import { Store, uuid } from './store.ts'
 
@@ -94,10 +95,11 @@ export class SweepService {
     const saved = await this.store.loadMemory()
     this.memory = this.regenerate(saved)
     this.curves = growth(rows)
+    const staleMemory = JSON.stringify(saved.entries) !== JSON.stringify(this.memory.entries)
     for (const r of rows) {
       const c = (this.checks[r.id] ??= {})
       if (c.task && c.task.revision <= r.revision) delete c.task
-      if (!saved.entries?.length && this.memory.entries.length) delete c.memory
+      if (staleMemory) delete c.memory
     }
     // Derived files are caches. Reconcile missing or damaged caches even after an unclean exit.
     for (const mode of modes) {
@@ -153,7 +155,7 @@ export class SweepService {
       revision: r?.revision ?? 0,
       busy: scheduling || commenting,
       structure: stage('structure', !!r && !c?.task, scheduling),
-      model: stage('model', r?.model === 'done', commenting),
+      model: stage('model', r?.model === 'done' || r?.model === 'skipped', commenting),
       memory: stage('memory', !!r && c?.memory === r.revision, this.current === id),
       growth: stage('growth', !!r && c?.growth === r.revision, this.current === id),
     }
@@ -165,7 +167,11 @@ export class SweepService {
   private dashboard(): Dashboard {
     const playing = this.active()
     const rows = [...this.games.values()]
-      .map((g) => ({ ...summary(g), progress: this.progress(g.id) }))
+      .map((g) => ({
+        ...summary(g),
+        progress: this.progress(g.id),
+        highlights: this.reviews.get(g.id)?.evidence.filter(highlighted).length,
+      }))
       .sort((a, b) => b.created - a.created)
     const focus = this.memory.entries.find((e) => e.recentGames && e.improve)
     return {
@@ -198,6 +204,21 @@ export class SweepService {
         const idx = notes.findIndex((n) => n.n === note.n)
         if (idx !== -1) notes.splice(idx, 1)
         if (note.text) notes.push(note)
+        if (
+          current &&
+          !c.task &&
+          !this.progress(id).busy &&
+          !current.evidence.some((e) => e.n === note.n && highlighted(e))
+        ) {
+          // A note on an ordinary move is local only. Keep the existing analysis and commentary.
+          const updated = { ...current, revision: current.revision + 1, notes }
+          await this.store.saveReviews([...this.reviews.values(), updated])
+          this.reviews.set(id, updated)
+          for (const stage of ['growth', 'memory'] as const)
+            if (c[stage] === current.revision) c[stage] = updated.revision
+          await this.checkpoint()
+          return
+        }
       }
       c.task = { revision: (current?.revision ?? 0) + 1, notes }
       await this.checkpoint()
@@ -292,7 +313,7 @@ export class SweepService {
             this.fail(id, step)
           }
         }
-        if (r.model !== 'done' && !this.comments.includes(id) && this.commenting !== id) {
+        if (r.model === 'pending' && !this.comments.includes(id) && this.commenting !== id) {
           if (priority) this.comments.unshift(id)
           else this.comments.push(id)
           this.pump()
@@ -313,7 +334,7 @@ export class SweepService {
       const id = (this.commenting = this.comments.shift()!),
         r = this.reviews.get(id)!
       try {
-        if (r.model === 'done') continue
+        if (r.model !== 'pending') continue
         if (r.key.length && !this.model) throw new Error('没有模型')
         const commentary = r.key.length
           ? await explain(this.model!, r, this.memory, this.abort.signal)
@@ -402,7 +423,10 @@ export class SweepService {
           const review = this.reviews.get(g.id)
           return {
             game: playback(g),
-            review: review && { ...review, evidence: review.evidence.map(({ signature, ...e }) => e) },
+            review: review && {
+              ...review,
+              evidence: review.evidence.filter(highlighted).map(({ signature, ...e }) => e),
+            },
           }
         }
         case 'review': {
@@ -528,7 +552,7 @@ export class SweepService {
     if (!last) return MODES[m].label + '还没有已复盘的胜局。'
     const sample = wins.slice(-POLICY.speedWindow - 1)
     const ref = this.reviews.get(last.id)!,
-      e = ref.evidence.find((x) => x.behavior === 'good')
+      e = ref.evidence.find((x) => x.focus?.reasons.includes('slow')) ?? ref.evidence.find(highlighted)
     const delta =
       prev?.median && wins.length > POLICY.speedWindow
         ? (last.elapsed! - prev.median) / prev.median
