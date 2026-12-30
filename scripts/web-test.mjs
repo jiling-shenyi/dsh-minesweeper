@@ -200,15 +200,21 @@ async function exercise(step, url) {
   }
   try {
     await page.goto(url)
-    await page.addLocatorHandler(page.getByText('开始使用', { exact: true }), async () =>
-      page.keyboard.press('Escape'),
-    )
-    await page.getByText('新会话', { exact: true }).first().waitFor()
-    await page.addLocatorHandler(page.getByText('预览版说明', { exact: true }), () =>
-      page.getByRole('button', { name: '继续', exact: true }).last().click(),
-    )
-    // On a fresh profile, onboarding can select a new conversation after the sidebar appears.
-    await delay(6500)
+    const welcome = page.getByRole('dialog', { name: '预览版说明', exact: true })
+    const signIn = page.getByRole('dialog', { name: '开始使用', exact: true })
+    if (step === 'first') {
+      // The sidebar is interactive before the initial dialogs finish selecting a chat.
+      await welcome.getByRole('button', { name: '继续', exact: true }).click({ timeout: 45000 })
+      await welcome.waitFor({ state: 'detached' })
+    }
+    // Each stage launches a new browser without credentials, even on the same profile.
+    await signIn.waitFor({ timeout: 45000 })
+    await page.keyboard.press('Escape')
+    await signIn.waitFor({ state: 'detached' })
+    await page.getByText('新会话', { exact: true }).first().waitFor({ timeout: 30000 })
+    // Wait for the initial workspace selection, which can finish after the dialogs close.
+    await l('[data-composer-input][contenteditable="true"]').last().waitFor({ timeout: 30000 })
+    await delay(1500)
     const entry = page.getByText('扫雷', { exact: true })
     if (step === 'removed') {
       await delay(3000)
@@ -216,8 +222,7 @@ async function exercise(step, url) {
       assert.equal(await l('.dms').count(), 0)
       console.log('removed, chat shell still works')
     } else {
-      // Onboarding can take focus after the panel mounts. Wait for the handlers above
-      // to finish, then reselect only if the shell actually returned to chat.
+      // Reselect only if the shell returned to chat while the panel was mounting.
       for (let attempt = 0; attempt < 3; attempt++) {
         await entry.first().click({ trial: true, timeout: 30000 })
         if (!(await l('.dms').count())) await entry.first().click()
